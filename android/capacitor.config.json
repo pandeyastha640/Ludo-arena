@@ -1,0 +1,1 @@
+{"appId":"com.ludoarena.game","appName":"Ludo Arena","backgroundColor":"#1b1b2f","plugins":{"SplashScreen":{"backgroundColor":"#1b1b2f","launchShowDuration":1500,"showSpinner":false}},"server":{"androidScheme":"https"},"version":"0.1.0","webDir":"www"}
