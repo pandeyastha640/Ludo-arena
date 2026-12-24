@@ -1,0 +1,20 @@
+{
+  "android": {
+    "allowMixedContent": true
+  },
+  "appId": "com.ludoarena.game",
+  "appName": "Ludo Arena",
+  "backgroundColor": "#1a0b2e",
+  "plugins": {
+    "SplashScreen": {
+      "backgroundColor": "#1a0b2e",
+      "launchShowDuration": 1500,
+      "showSpinner": false
+    }
+  },
+  "server": {
+    "androidScheme": "https"
+  },
+  "version": "0.1.0",
+  "webDir": "www"
+}

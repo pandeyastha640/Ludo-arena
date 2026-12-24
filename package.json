@@ -1,1 +1,27 @@
-{"dependencies":{"ws":"^8.18.0"},"description":"Ludo Arena — a premium, original multiplayer Ludo game. Milestone 1: complete engine + playable web prototype.","devDependencies":{},"engines":{"node":">=18"},"name":"ludo-arena","private":true,"scripts":{"serve:web":"npx serve web","start:server":"node server/index.js","test":"node tests/engine.test.js","test:engine":"node tests/engine.test.js"},"type":"commonjs","version":"0.1.0"}
+{
+  "name": "ludo-arena",
+  "version": "0.1.0",
+  "description": "Ludo Arena \u2014 a premium, original multiplayer Ludo game. Milestone 1: complete engine + playable web prototype.",
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node tests/engine.test.js",
+    "test:engine": "node tests/engine.test.js",
+    "start:server": "node server/index.js",
+    "serve:web": "npx serve web",
+    "sync": "npx cap sync android",
+    "open": "npx cap open android"
+  },
+  "dependencies": {
+    "ws": "^8.18.0",
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/app": "^7.0.2",
+    "@capacitor/core": "^7.4.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.0"
+  }
+}
