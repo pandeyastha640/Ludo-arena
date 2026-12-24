@@ -67,11 +67,14 @@ jobs:
           print('versionCode', run_no, 'versionName', version)
           PY
 
-      - name: Set up JDK 17
+      # Capacitor 7's android library compiles with source release 21, so
+      # JDK 21 is required — JDK 17 fails the build with
+      # "error: invalid source release: 21" (run #7).
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       # NOTE: do NOT use android-actions/setup-android here — it fails on
       # current runners ("Failed to find package 'tools'"). ubuntu-latest
