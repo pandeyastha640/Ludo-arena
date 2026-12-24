@@ -1,8 +1,21 @@
 name: Android Build (Ludo Arena)
 
-# Builds the debug APK + AAB for Ludo Arena on every push to main.
-# Debug only — no release signing. The debug APK/AAB are also published
-# to the `apk-debug` GitHub Release so they can be downloaded directly.
+# Full build pipeline for Ludo Arena — runs on every push to main.
+#  1. Syncs the latest game (web/index.html) into www/ so the APK always
+#     contains the current game — no manual www/ update needed.
+#  2. Builds the debug APK + AAB and publishes them to the `apk-debug`
+#     GitHub Release (direct download, no sign-in needed).
+#  3. If the release keystore secrets exist, builds the signed release AAB
+#     (the only format Play Store accepts) with an auto-incrementing
+#     versionCode — Play Store requires a strictly higher versionCode
+#     for every update.
+#  4. If the Play service-account secret also exists, uploads that signed
+#     AAB to the Play Console internal track automatically. Play Store
+#     NEVER updates the live app straight from a repo push — Google
+#     requires the AAB to land in Play Console, then a review, then a
+#     rollout. The internal track is the automatic part; promoting an
+#     internal release to production stays a one-click step in Play
+#     Console, by design.
 
 on:
   push:
@@ -118,6 +131,7 @@ jobs:
         id: release_check
         run: |
           if [ -n "${{ secrets.ANDROID_KEYSTORE_B64 }}" ]; then echo "enabled=true" >> "$GITHUB_OUTPUT"; else echo "enabled=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}" ]; then echo "play=true" >> "$GITHUB_OUTPUT"; else echo "play=false" >> "$GITHUB_OUTPUT"; fi
 
       - name: Configure Play Store release signing
         if: steps.release_check.outputs.enabled == 'true'
@@ -160,6 +174,31 @@ jobs:
           name: ludo-arena-release-aab
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
+
+      # ---- Play Store auto-upload (internal track) ----
+      # Runs ONLY when both secrets exist: the keystore (above) AND the Play
+      # service-account JSON. To enable it, she must (one-time, in her own
+      # accounts — Muse cannot do this for her):
+      #   1. Create a Play Console developer account ($25 one-time) and
+      #      create the app there (package com.ludoarena.game).
+      #   2. In Google Cloud, create a service account, download its JSON
+      #      key, enable the "Google Play Android Developer API", then in
+      #      Play Console grant that account access (Users and permissions /
+      #      API access) with release permissions.
+      #   3. Add the JSON as repo secret PLAY_SERVICE_ACCOUNT_JSON.
+      # The AAB then lands in the internal track on every push — visible to
+      # her testers only. Promoting it to production stays a manual
+      # one-click in Play Console; Google does not let a repo push change
+      # the live app for users without review + rollout.
+      - name: Upload release AAB to Play Console (internal track)
+        if: steps.release_check.outputs.enabled == 'true' && steps.release_check.outputs.play == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.ludoarena.game
+          releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
+          track: internal
+          status: completed
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
