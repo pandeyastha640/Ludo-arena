@@ -50,12 +50,22 @@ jobs:
       # Play Store versioning: versionCode auto-increments with every build
       # (GitHub run number), versionName comes from package.json. Play Store
       # requires a strictly increasing versionCode for every release.
+      # NOTE: done in Python on purpose — the equivalent sed one-liners have
+      # nested quotes that kept getting mangled when pasted into the editor
+      # and broke the step with an "unexpected EOF" error (runs #5 and #6).
       - name: Set Play Store versioning
         run: |
-          VERSION=$(node -p "require('./package.json').version")
-          sed -i -E "s/versionCode [0-9]+/versionCode $GITHUB_RUN_NUMBER/" android/app/build.gradle
-          sed -i -E "s/versionName \"[^"]*\"/versionName \"$VERSION\"/" android/app/build.gradle
-          grep -E "versionCode|versionName" android/app/build.gradle | head -4
+          python3 - <<'PY'
+          import json, os, re
+          version = json.load(open('package.json'))['version']
+          run_no = os.environ['GITHUB_RUN_NUMBER']
+          p = 'android/app/build.gradle'
+          s = open(p).read()
+          s = re.sub(r'versionCode \d+', 'versionCode ' + run_no, s)
+          s = re.sub(r'versionName "[^"]*"', 'versionName "' + version + '"', s)
+          open(p, 'w').write(s)
+          print('versionCode', run_no, 'versionName', version)
+          PY
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
