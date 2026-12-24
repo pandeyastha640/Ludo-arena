@@ -54,7 +54,7 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
           sed -i -E "s/versionCode [0-9]+/versionCode $GITHUB_RUN_NUMBER/" android/app/build.gradle
-          sed -i -E "s/versionName \"[^\"]*\"/versionName \"$VERSION\"/" android/app/build.gradle
+          sed -i -E "s/versionName \"[^^\"]*\"/versionName \"$VERSION\"/" android/app/build.gradle
           grep -E "versionCode|versionName" android/app/build.gradle | head -4
 
       - name: Set up JDK 17
@@ -98,8 +98,16 @@ jobs:
       #   ANDROID_KEY_PASSWORD       — key password
       # Until those secrets exist, this whole block is skipped and only the
       # debug APK/AAB are built. The debug build can NEVER go to Play Store.
+      # NOTE: GitHub rejects `secrets.*` inside step-level `if:` conditions
+      # (the whole workflow file fails to parse), so the check is done once
+      # in a run step below and later steps read its output instead.
+      - name: Check release signing availability
+        id: release_check
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_B64 }}" ]; then echo "enabled=true" >> "$GITHUB_OUTPUT"; else echo "enabled=false" >> "$GITHUB_OUTPUT"; fi
+
       - name: Configure Play Store release signing
-        if: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+        if: steps.release_check.outputs.enabled == 'true'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
@@ -124,7 +132,7 @@ jobs:
           PY
 
       - name: Build signed release AAB (Play Store)
-        if: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+        if: steps.release_check.outputs.enabled == 'true'
         working-directory: android
         env:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -133,7 +141,7 @@ jobs:
         run: gradle bundleRelease
 
       - name: Upload signed release AAB
-        if: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+        if: steps.release_check.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ludo-arena-release-aab
