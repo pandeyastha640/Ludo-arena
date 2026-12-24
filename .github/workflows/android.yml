@@ -1,0 +1,87 @@
+name: Android Build (Ludo Arena)
+
+# Builds the debug APK + AAB for Ludo Arena on every push to main.
+# Debug only — no release signing. The debug APK/AAB are also published
+# to the `apk-debug` GitHub Release so they can be downloaded directly.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build debug APK and AAB
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync Capacitor web assets into Android
+        run: npx cap sync android
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and build-tools
+        run: |
+          SM="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SM" ]; then
+            "$SM" "platforms;android-35" "build-tools;35.0.0"
+            yes | "$SM" --licenses >/dev/null || true
+          else
+            sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build debug APK and AAB
+        working-directory: android
+        run: |
+          gradle assembleDebug
+          gradle bundleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ludo-arena-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload debug AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: ludo-arena-debug-aab
+          path: android/app/build/outputs/bundle/debug/app-debug.aab
+          if-no-files-found: error
+
+      - name: Publish debug APK and AAB to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-debug
+          name: Ludo Arena debug APK
+          body: "Latest debug build of Ludo Arena from main (APK + AAB). Debug only — not a Play Store release."
+          files: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/bundle/debug/app-debug.aab
+          fail_on_unmatched_files: true
