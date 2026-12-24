@@ -18,6 +18,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Single source of truth for the game is web/index.html (the file the
+      # live site serves). Copy it into www/ on every build, so the APK
+      # ALWAYS contains the latest game — no manual www/ update needed.
+      - name: Sync latest game into www/
+        run: |
+          mkdir -p www
+          if [ -f web/index.html ]; then cp web/index.html www/index.html; fi
+          ls -l www/index.html
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -38,15 +47,26 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      # Play Store versioning: versionCode auto-increments with every build
+      # (GitHub run number), versionName comes from package.json. Play Store
+      # requires a strictly increasing versionCode for every release.
+      - name: Set Play Store versioning
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          sed -i -E "s/versionCode [0-9]+/versionCode $GITHUB_RUN_NUMBER/" android/app/build.gradle
+          sed -i -E "s/versionName \"[^\"]*\"/versionName \"$VERSION\"/" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle | head -4
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
+      # NOTE: do NOT use android-actions/setup-android here — it fails on
+      # current runners ("Failed to find package 'tools'"). ubuntu-latest
+      # already ships the Android SDK (ANDROID_HOME is pre-set); we only
+      # install the platform + build-tools we need below.
       - name: Install Android platform and build-tools
         run: |
           SM="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
@@ -67,6 +87,58 @@ jobs:
         run: |
           gradle assembleDebug
           gradle bundleDebug
+
+      # ---- Play Store release (signed AAB) ----
+      # Runs ONLY when the release keystore secrets exist. The keystore stays
+      # in the user's hands: create it once with keytool, then add these four
+      # repo secrets (Settings → Secrets and variables → Actions):
+      #   ANDROID_KEYSTORE_B64       — base64 of the .keystore file
+      #   ANDROID_KEYSTORE_PASSWORD  — keystore password
+      #   ANDROID_KEY_ALIAS          — key alias inside the keystore
+      #   ANDROID_KEY_PASSWORD       — key password
+      # Until those secrets exist, this whole block is skipped and only the
+      # debug APK/AAB are built. The debug build can NEVER go to Play Store.
+      - name: Configure Play Store release signing
+        if: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > android/app/release.keystore
+          python3 - <<'PY'
+          p = 'android/app/build.gradle'
+          s = open(p).read()
+          signing = '''    signingConfigs {
+                  release {
+                      storeFile file("release.keystore")
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                  }
+              }
+          '''
+          if 'signingConfigs' not in s:
+              s = s.replace('    buildTypes {', signing + '    buildTypes {', 1)
+              s = s.replace('        release {\n', '        release {\n            signingConfig signingConfigs.release\n', 1)
+              open(p, 'w').write(s)
+          print('signing configured' if 'signingConfigs' in s else 'PATCH FAILED')
+          PY
+
+      - name: Build signed release AAB (Play Store)
+        if: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle bundleRelease
+
+      - name: Upload signed release AAB
+        if: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ludo-arena-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
