@@ -1,6 +1,10 @@
 name: Android Build (Ludo Arena)
 
-# Full build pipeline for Ludo Arena — runs on every push to main.
+# Full build pipeline for Ludo Arena — runs MANUALLY ONLY (Actions → Run
+# workflow). Auto-build on push is PAUSED since 2026-12-24 at her
+# instruction ("No need to build [an] APK until I ask you for it") — no APK
+# builds until she asks for one. To turn auto-build back on, restore the
+# `push: branches: [main]` trigger below.
 #  1. Syncs the latest game (web/index.html) into www/ so the APK always
 #     contains the current game — no manual www/ update needed.
 #  2. Builds the debug APK + AAB and publishes them to the `apk-debug`
@@ -18,8 +22,6 @@ name: Android Build (Ludo Arena)
 #     Console, by design.
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:
